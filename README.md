@@ -12,8 +12,6 @@ Uma implementação completa de uma arquitetura moderna **Lakehouse** containeri
 - [Como Usar](#como-usar)
 - [Estrutura do Projeto](#estrutura-do-projeto)
 - [Componentes](#componentes)
-- [Contribuindo](#contribuindo)
-- [Licença](#licença)
 
 ## 🎯 Visão Geral
 
@@ -300,42 +298,6 @@ docker-compose exec postgres pg_isready
 # Limpar images e volumes não utilizados
 docker system prune -a --volumes
 ```
-
-Para mais soluções, veja [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
-
-## 📚 Documentação Adicional
-
-- [Arquitetura Detalhada](docs/ARCHITECTURE.md)
-- [Pipelines ETL](docs/ETL_PIPELINES.md)
-- [Guia de Desenvolvimento](docs/DEVELOPMENT.md)
-- [Best Practices](docs/BEST_PRACTICES.md)
-
-## 🤝 Contribuindo
-
-Contribuições são bem-vindas! Por favor:
-
-1. Fork o projeto
-2. Crie uma branch para sua feature (`git checkout -b feature/AmazingFeature`)
-3. Commit suas mudanças (`git commit -m 'Add some AmazingFeature'`)
-4. Push para a branch (`git push origin feature/AmazingFeature`)
-5. Abra um Pull Request
-
-### Padrões de Código
-
-- Utilize type hints em Python
-- Siga PEP 8
-- Adicione testes para novas funcionalidades
-- Documente mudanças significativas
-
-## 📄 Licença
-
-Este projeto está sob a licença MIT. Veja [LICENSE](LICENSE) para detalhes.
-
-## ✉️ Contato
-
-- **Autor**: Eduardo Osti
-- **Email**: [seu-email@example.com]
-- **GitHub**: [@eduardoosti](https://github.com/eduardoosti)
 
 ---
 
