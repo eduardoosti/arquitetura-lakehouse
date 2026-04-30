@@ -9,11 +9,11 @@ x-airflow-common:
     &airflow-common-env
     AIRFLOW__CORE__EXECUTOR: CeleryExecutor
     AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
-    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://postgres:IPO!R9CcnNmwF0if@postgres/airflow_db
-    AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://postgres:IPO!R9CcnNmwF0if@postgres/airflow_db
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://postgres:${POSTGRES_PASSWORD}@postgres/airflow_db
+    AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://postgres:${POSTGRES_PASSWORD}@postgres/airflow_db
     AIRFLOW__CELERY__BROKER_URL: redis://:@redis:6379/0
-    AIRFLOW__CORE__FERNET_KEY: ''
-    AIRFLOW__API_AUTH__JWT_SECRET: 'qt2Edq6LIRdv5k0DDznVOA=='
+    AIRFLOW__CORE__FERNET_KEY: '${AIRFLOW__CORE__FERNET_KEY}'
+    AIRFLOW__API_AUTH__JWT_SECRET: '${AIRFLOW__API_AUTH__JWT_SECRET}'
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
     AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: 'http://airflow-apiserver:8080/execution/'
@@ -33,7 +33,6 @@ x-airflow-common:
     postgres:
       condition: service_healthy
 
-version: '3.8'
 services:
   namenode:
     image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
@@ -94,8 +93,10 @@ services:
       - 8082:8080
       - 7077:7077
     depends_on:
-      - namenode
-      - datanode
+      namenode:
+        condition: service_healthy
+      datanode:
+        condition: service_started
     healthcheck:
       test: ["CMD", "bash", "-lc", "nc -z spark-master 7077"]
       interval: 30s
@@ -118,7 +119,13 @@ services:
       - SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED=no
       - SPARK_SSL_ENABLED=no
     depends_on:
-      - spark-master
+      spark-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-lc", "nc -z localhost 8081"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
 
   jupyter:
     image: jupyter/pyspark-notebook:latest
@@ -134,8 +141,10 @@ services:
     ports:
       - 8888:8888
     depends_on:
-      - spark-master
-      - spark-worker
+      spark-master:
+        condition: service_healthy
+      spark-worker:
+        condition: service_healthy
     command: >
       start-notebook.sh
       --NotebookApp.token=''
@@ -148,7 +157,7 @@ services:
     networks:
       - hadoop_network
     environment:
-      POSTGRES_PASSWORD: IPO!R9CcnNmwF0if
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_MULTIPLE_DATABASES: nessie_db, airflow_db
     volumes:
       - nessie_pgdata:/var/lib/postgresql/data
@@ -192,7 +201,7 @@ services:
       - NESSIE_VERSION_STORE_TYPE=JDBC
       - QUARKUS_DATASOURCE_JDBC_URL=jdbc:postgresql://postgres:5432/nessie_db
       - QUARKUS_DATASOURCE_USERNAME=postgres
-      - QUARKUS_DATASOURCE_PASSWORD=IPO!R9CcnNmwF0if
+      - QUARKUS_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD}
       - QUARKUS_DATASOURCE_DB_KIND=postgresql
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:19120/api/v1/config"]
@@ -412,8 +421,10 @@ services:
     ports:
       - "8081:8080"
     depends_on:
-      - nessie
-      - namenode
+      nessie:
+        condition: service_healthy
+      namenode:
+        condition: service_healthy
     volumes:
       - ./trino/trino-config:/etc/trino
       - ./trino/trino-dados:/var/trino/data

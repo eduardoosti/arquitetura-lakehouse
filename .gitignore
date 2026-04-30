@@ -1,0 +1,20 @@
+# Secrets — never commit
+.env
+
+# Airflow runtime directories
+airflow/logs/
+airflow/dags/__pycache__/
+
+# Trino local data
+trino/trino-dados/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Jupyter checkpoints
+notebooks/.ipynb_checkpoints/
+
+# macOS
+.DS_Store
