@@ -2,7 +2,7 @@ x-airflow-common:
   &airflow-common
   build:
     context: .
-    dockerfile: Dockerfile.airflow
+    dockerfile: infra/docker/airflow/Dockerfile
   networks:
     - hadoop_network
   environment:
@@ -77,18 +77,16 @@ services:
         condition: service_healthy
 
   spark-master:
-    image: bitnami/spark:3.5.6
+    build:
+      context: .
+      dockerfile: infra/docker/spark-master/Dockerfile
     container_name: spark-master
     hostname: spark-master
+    command: bash -c "/usr/local/spark/bin/spark-class org.apache.spark.deploy.master.Master"
     networks:
       - hadoop_network
     environment:
-      - SPARK_MODE=master
-      - SPARK_MASTER_HOST=spark-master
-      - SPARK_RPC_AUTHENTICATION_ENABLED=no
-      - SPARK_RPC_ENCRYPTION_ENABLED=no
-      - SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED=no
-      - SPARK_SSL_ENABLED=no
+      - SPARK_HOME=/usr/local/spark
     ports:
       - 8082:8080
       - 7077:7077
@@ -103,21 +101,37 @@ services:
       timeout: 10s
       retries: 5
 
-  spark-worker:
-    image: bitnami/spark:3.5.6
-    container_name: spark-worker
-    hostname: spark-worker
+  spark-worker-1:
+    build:
+      context: .
+      dockerfile: infra/docker/spark-master/Dockerfile
+    container_name: spark-worker-1
+    hostname: spark-worker-1
+    command: bash -c "/usr/local/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077"
     networks:
       - hadoop_network
     environment:
-      - SPARK_MODE=worker
-      - SPARK_MASTER_URL=spark://spark-master:7077
-      - SPARK_WORKER_MEMORY=1G
-      - SPARK_WORKER_CORES=2
-      - SPARK_RPC_AUTHENTICATION_ENABLED=no
-      - SPARK_RPC_ENCRYPTION_ENABLED=no
-      - SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED=no
-      - SPARK_SSL_ENABLED=no
+      - SPARK_HOME=/usr/local/spark
+    depends_on:
+      spark-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-lc", "nc -z localhost 8081"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      
+  spark-worker-2:
+    build:
+      context: .
+      dockerfile: infra/docker/spark-master/Dockerfile
+    container_name: spark-worker-2
+    hostname: spark-worker-2
+    command: bash -c "/usr/local/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077"
+    networks:
+      - hadoop_network
+    environment:
+      - SPARK_HOME=/usr/local/spark
     depends_on:
       spark-master:
         condition: service_healthy
@@ -128,7 +142,7 @@ services:
       retries: 5
 
   jupyter:
-    image: jupyter/pyspark-notebook:latest
+    image: quay.io/jupyter/pyspark-notebook:spark-3.5.3
     container_name: jupyter
     hostname: jupyter
     networks:
@@ -143,32 +157,65 @@ services:
     depends_on:
       spark-master:
         condition: service_healthy
-      spark-worker:
+      spark-worker-1:
+        condition: service_healthy
+      spark-worker-2:
         condition: service_healthy
     command: >
       start-notebook.sh
       --NotebookApp.token=''
       --NotebookApp.password=''
 
+  nessie-init:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: nessie-init
+    networks:
+      - hadoop_network
+    depends_on:
+      namenode:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        echo "Aguardando HDFS ficar disponivel..."
+        until hdfs dfs -mkdir -p hdfs://namenode:9000/dados; do
+          echo "HDFS ainda nao esta pronto, tentando novamente..."
+          sleep 5
+        done
+        echo "Diretorio /dados criado no HDFS."
+
+  nessie-schema-init:
+    image: trinodb/trino:latest
+    container_name: nessie-schema-init
+    networks:
+      - hadoop_network
+    depends_on:
+      trino:
+        condition: service_healthy
+      nessie-init:
+        condition: service_completed_successfully
+    command: trino --server trino:8080 --execute "CREATE SCHEMA IF NOT EXISTS nessie.gestao_pessoas"
+        
   postgres:
-    image: postgres:15
+    build:
+      context: .
+      dockerfile: infra/docker/postgres/Dockerfile
     container_name: postgres-nessie
     hostname: postgres-nessie
     networks:
       - hadoop_network
     environment:
+      POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_MULTIPLE_DATABASES: nessie_db, airflow_db
     volumes:
       - nessie_pgdata:/var/lib/postgresql/data
-      - ./init-postgres.sh:/docker-entrypoint-initdb.d/multiple-databases.sh
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 10s
+      test: ["CMD-SHELL", "psql -U postgres -d nessie_db -c 'SELECT 1' && psql -U postgres -d airflow_db -c 'SELECT 1'"]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
       
   redis:
     image: redis:7.2-bookworm

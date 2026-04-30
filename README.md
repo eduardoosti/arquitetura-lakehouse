@@ -184,7 +184,7 @@ spark = SparkSession.builder \
     .config("spark.sql.catalog.nessie.ref", "main") \
     .config("spark.sql.catalog.nessie.warehouse", "hdfs://namenode:9000/dados") \
     .config("spark.sql.defaultCatalog", "nessie") \
-    .config("spark.jars.packages", "org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.9.1,org.projectnessie.nessie-integrations:nessie-spark-extensions-3.5_2.12:0.104.1") \
+    .config("spark.jars.packages", "org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.10.0,org.projectnessie.nessie-integrations:nessie-spark-extensions-3.5_2.12:0.104.1") \
     .getOrCreate()
 ```
 
@@ -204,25 +204,33 @@ docker compose down -v
 
 ```
 arquitetura-lakehouse/
-├── docker-compose.yaml         # Configuração dos containers
-├── Dockerfile.airflow          # Imagem customizada do Airflow (com Java e PySpark)
-├── init-postgres.sh            # Script de inicialização de múltiplos bancos PostgreSQL
+├── docker-compose.yaml         # Configuração dos containers e orquestração
 ├── .env.example                # Variáveis de ambiente modelo
 ├── .gitignore                  # Arquivos ignorados pelo Git
 ├── airflow/                    # Diretório montado no Airflow
+│   ├── config/                # Arquivos de configuração do Airflow
 │   ├── dags/                  # DAGs do Apache Airflow
 │   ├── logs/                  # Logs (gerado em runtime)
-│   ├── config/                # Arquivos de configuração do Airflow
 │   └── plugins/               # Plugins customizados
+├── docs/                       # Documentação adicional do projeto
+│   ├── endpoints.md
+│   └── troubleshooting/
+├── infra/                      # Configuração de Infraestrutura e Imagens Customizadas
+│   └── docker/
+│       ├── airflow/           # Dockerfile customizado do Airflow (com Java e PySpark)
+│       ├── postgres/          # Dockerfile e scripts de inicialização do PostgreSQL
+│       └── spark-master/      # Dockerfile customizado do Spark (utilizado no master e workers)
 ├── notebooks/                  # Jupyter Notebooks
-│   └── spark.ipynb            # Exemplo Spark + Iceberg + Nessie
-├── trino/
-│   └── trino-config/          # Configuração do Trino
-│       ├── config.properties
-│       ├── jvm.config
-│       ├── node.properties
-│       └── catalog/
-│           └── nessie.properties  # Catálogo Iceberg via Nessie
+│   ├── spark-warehouse/       # Diretório local utilizado pelo Spark local mode
+│   └── spark.ipynb            # Exemplo interativo Spark + Iceberg + Nessie
+├── trino/                      # Configurações do Trino Engine
+│   ├── trino-config/
+│   │   ├── config.properties
+│   │   ├── jvm.config
+│   │   ├── node.properties
+│   │   └── catalog/
+│   │       └── nessie.properties  # Catálogo Iceberg apontando pro Nessie
+│   └── trino-dados/           # Diretório local para dados temporários do Trino
 └── README.md                   # Este arquivo
 ```
 

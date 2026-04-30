@@ -10,4 +10,4 @@ ENV JAVA_HOME=/usr/lib/jvm/default-java
 ENV PATH="$JAVA_HOME/bin:$PATH"
 
 USER airflow
-RUN pip install --no-cache-dir airflow-code-editor pyspark==3.5.6
+RUN pip install --no-cache-dir airflow-code-editor pyspark==3.5.3
