@@ -17,11 +17,12 @@ Uma implementação completa de uma arquitetura moderna **Lakehouse** containeri
 
 Este projeto implementa uma arquitetura Lakehouse que oferece:
 
-- **Data Lake**: Armazenamento centralizado de dados brutos em múltiplos formatos
-- **Data Warehouse**: Estrutura de dados otimizada para análise e consultas
-- **Processamento ETL**: Pipeline automatizado de extração, transformação e carregamento
-- **Governança de Dados**: Controle de acesso, qualidade e lineagem dos dados
-- **Escalabilidade**: Ambiente containerizado pronto para produção
+- **Data Lake**: Armazenamento centralizado de dados brutos via HDFS
+- **Catálogo Iceberg/Nessie**: Controle transacional e versionamento de tabelas
+- **Processamento ETL**: Pipeline automatizado com Apache Spark
+- **Orquestração**: Agendamento e monitoramento de pipelines com Apache Airflow
+- **Query Engine**: Consultas SQL federadas com Trino
+- **Escalabilidade**: Ambiente containerizado pronto para desenvolvimento e estudo
 
 ### Benefícios
 
@@ -29,7 +30,7 @@ Este projeto implementa uma arquitetura Lakehouse que oferece:
 ✅ Ambiente reproduzível com Docker  
 ✅ Fácil escalabilidade e manutenção  
 ✅ Separação clara de responsabilidades  
-✅ Suporte a múltiplos formatos de dados  
+✅ Suporte ao formato Apache Iceberg com versionamento via Nessie  
 
 ## 🏗️ Arquitetura
 
@@ -41,19 +42,19 @@ Este projeto implementa uma arquitetura Lakehouse que oferece:
                      │
 ┌────────────────────▼────────────────────────────────────┐
 │                   Data Lake (Bronze)                     │
-│           (Dados Brutos - Múltiplos Formatos)           │
+│           (HDFS — Múltiplos Formatos / Iceberg)         │
 └────────────────────┬────────────────────────────────────┘
                      │
 ┌────────────────────▼────────────────────────────────────┐
 │              Processamento ETL / ELT                     │
-│        (Transformação, Limpeza, Validação)              │
+│        (Apache Spark — Transformação, Limpeza)          │
 └────────────────────┬────────────────────────────────────┘
                      │
         ┌────────────┴────────────┐
         │                         │
 ┌───────▼──────────┐   ┌─────────▼──────────┐
 │  Silver Layer    │   │   Staging Area     │
-│ (Dados Limpos)   │   │  (Dados Temporários)
+│ (Dados Limpos)   │   │  (Dados Temporários)│
 └───────┬──────────┘   └─────────┬──────────┘
         │                         │
         └────────────┬────────────┘
@@ -65,14 +66,14 @@ Este projeto implementa uma arquitetura Lakehouse que oferece:
                      │
 ┌────────────────────▼────────────────────────────────────┐
 │              Camada de Apresentação                      │
-│        (BI Tools, Dashboards, Aplicações)               │
+│        (Trino, Jupyter, BI Tools, Dashboards)           │
 └─────────────────────────────────────────────────────────┘
 ```
 
 ## 📦 Pré-requisitos
 
-- **Docker**: Versão 20.10 ou superior
-- **Docker Compose**: Versão 1.29 ou superior
+- **Docker**: Versão 24.0 ou superior
+- **Docker Compose**: Plugin v2 (incluso no Docker Desktop)
 - **Git**: Para clonar o repositório
 - **Espaço em disco**: Mínimo 20GB recomendado
 - **Memória RAM**: Mínimo 8GB recomendado
@@ -81,7 +82,7 @@ Este projeto implementa uma arquitetura Lakehouse que oferece:
 
 ```bash
 docker --version
-docker-compose --version
+docker compose version
 ```
 
 ## 🚀 Instalação
@@ -103,45 +104,33 @@ cp .env.example .env
 ### 3. Iniciar os serviços
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 ### 4. Verificar status dos containers
 
 ```bash
-docker-compose ps
+docker compose ps
 ```
 
-Todos os serviços devem estar com status `Up`.
+Todos os serviços devem estar com status `Up` ou `healthy`.
 
 ## ⚙️ Configuração
 
 ### Variáveis de Ambiente
 
-Edite o arquivo `.env` para configurar:
+Edite o arquivo `.env` (criado a partir de `.env.example`) para configurar:
 
 ```env
-# Banco de Dados
-POSTGRES_USER=lakehouse_user
+# PostgreSQL (usado pelo Airflow e Nessie)
 POSTGRES_PASSWORD=senha_segura_aqui
-POSTGRES_DB=lakehouse
 
 # Apache Airflow
 AIRFLOW_UID=50000
-AIRFLOW_GID=0
-
-# Spark
-SPARK_DRIVER_MEMORY=2g
-SPARK_EXECUTOR_MEMORY=2g
-
-# Data Lake
-DATA_LAKE_PATH=/data/lake
-```
-
-### Inicializar Banco de Dados
-
-```bash
-docker-compose exec postgres psql -U lakehouse_user -d lakehouse < scripts/init_db.sql
+AIRFLOW__CORE__FERNET_KEY=<chave gerada com python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())">
+AIRFLOW__API_AUTH__JWT_SECRET=<string aleatória segura>
+_AIRFLOW_WWW_USER_USERNAME=airflow
+_AIRFLOW_WWW_USER_PASSWORD=senha_segura_aqui
 ```
 
 ## 📖 Como Usar
@@ -149,18 +138,20 @@ docker-compose exec postgres psql -U lakehouse_user -d lakehouse < scripts/init_
 ### Subir o Ambiente
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 ### Acessar os Serviços
 
 | Serviço | URL | Credenciais |
 |---------|-----|-------------|
-| Apache Airflow | http://localhost:8080 | admin / admin |
-| PostgreSQL | localhost:5432 | lakehouse_user / senha |
-| Jupyter Notebook | http://localhost:8888 | Token no console |
-| Spark Master | http://localhost:8081 | - |
-| MinIO (S3) | http://localhost:9000 | minioadmin / minioadmin |
+| Apache Airflow | http://localhost:8080 | airflow / airflow (padrão) |
+| Spark Master UI | http://localhost:8082 | - |
+| Jupyter Notebook | http://localhost:8888 | sem token |
+| Trino | http://localhost:8081 | - |
+| Nessie API | http://localhost:19120 | - |
+| HDFS NameNode UI | http://localhost:9870 | - |
+| PostgreSQL | localhost:5432 | postgres / (POSTGRES_PASSWORD) |
 
 ### Executar um Pipeline ETL
 
@@ -169,75 +160,69 @@ docker-compose up -d
 # Acesse http://localhost:8080 e ative um DAG
 
 # Via linha de comando
-docker-compose exec airflow airflow dags test seu_dag
+docker compose exec airflow-scheduler airflow dags test seu_dag
 ```
 
-### Carregar Dados no Data Lake
+### Consultar Dados via Trino
 
 ```bash
-# Copiar arquivo para o container
-docker-compose cp seu_arquivo.csv data_lake:/data/lake/bronze/
-
-# Ou usar S3/MinIO
-aws s3 cp seu_arquivo.csv s3://lakehouse/bronze/
+docker compose exec trino trino --execute "SELECT * FROM nessie.gestao_pessoas.funcionarios LIMIT 10;"
 ```
 
-### Consultar Dados
+### Usar o Jupyter com Spark + Iceberg + Nessie
 
-```bash
-# Via SQL (PostgreSQL)
-docker-compose exec postgres psql -U lakehouse_user -d lakehouse \
-  -c "SELECT * FROM gold.sua_tabela LIMIT 10;"
+Acesse http://localhost:8888 e abra o notebook `spark.ipynb`. A `SparkSession` recomendada é:
 
-# Via PySpark (Jupyter)
-# Acesse Jupyter e use spark.sql("SELECT ...")
+```python
+spark = SparkSession.builder \
+    .master("spark://spark-master:7077") \
+    .appName("JupyterTest") \
+    .config("spark.sql.extensions", "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions") \
+    .config("spark.sql.catalog.nessie", "org.apache.iceberg.spark.SparkCatalog") \
+    .config("spark.sql.catalog.nessie.catalog-impl", "org.apache.iceberg.nessie.NessieCatalog") \
+    .config("spark.sql.catalog.nessie.uri", "http://nessie:19120/api/v2") \
+    .config("spark.sql.catalog.nessie.ref", "main") \
+    .config("spark.sql.catalog.nessie.warehouse", "hdfs://namenode:9000/dados") \
+    .config("spark.sql.defaultCatalog", "nessie") \
+    .config("spark.jars.packages", "org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.9.1,org.projectnessie.nessie-integrations:nessie-spark-extensions-3.5_2.12:0.104.1") \
+    .getOrCreate()
 ```
 
 ### Parar o Ambiente
 
 ```bash
-docker-compose down
+docker compose down
 ```
 
-### Limpar Volume de Dados
+### Limpar Volumes de Dados
 
 ```bash
-docker-compose down -v
+docker compose down -v
 ```
 
 ## 📂 Estrutura do Projeto
 
 ```
 arquitetura-lakehouse/
-├── docker-compose.yml          # Configuração dos containers
+├── docker-compose.yaml         # Configuração dos containers
+├── Dockerfile.airflow          # Imagem customizada do Airflow (com Java e PySpark)
+├── init-postgres.sh            # Script de inicialização de múltiplos bancos PostgreSQL
 ├── .env.example                # Variáveis de ambiente modelo
-├── .dockerignore               # Arquivos ignorados no build
-├── Dockerfile                  # Imagem customizada
-├── scripts/                    # Scripts SQL e utilitários
-│   ├── init_db.sql            # Inicialização do banco
-│   ├── create_tables.sql      # Criação de tabelas
-│   └── sample_data.sql        # Dados de exemplo
-├── dags/                       # DAGs do Apache Airflow
-│   ├── bronze_ingestion.py    # Pipeline de ingestão
-│   ├── silver_processing.py   # Processamento Silver
-│   └── gold_transformation.py # Transformação Gold
+├── .gitignore                  # Arquivos ignorados pelo Git
+├── airflow/                    # Diretório montado no Airflow
+│   ├── dags/                  # DAGs do Apache Airflow
+│   ├── logs/                  # Logs (gerado em runtime)
+│   ├── config/                # Arquivos de configuração do Airflow
+│   └── plugins/               # Plugins customizados
 ├── notebooks/                  # Jupyter Notebooks
-│   ├── exploratory_analysis.ipynb
-│   └── data_validation.ipynb
-├── data/                       # Volumes montados
-│   ├── lake/                  # Data Lake
-│   ├── warehouse/             # Data Warehouse
-│   └── raw/                   # Dados brutos
-├── config/                     # Arquivos de configuração
-│   ├── spark-defaults.conf
-│   └── airflow.cfg
-├── docs/                       # Documentação adicional
-│   ├── ARCHITECTURE.md        # Detalhes arquitetura
-│   ├── ETL_PIPELINES.md       # Documentação ETL
-│   └── TROUBLESHOOTING.md     # Resolução de problemas
-├── tests/                      # Testes
-│   ├── test_etl.py
-│   └── test_transformations.py
+│   └── spark.ipynb            # Exemplo Spark + Iceberg + Nessie
+├── trino/
+│   └── trino-config/          # Configuração do Trino
+│       ├── config.properties
+│       ├── jvm.config
+│       ├── node.properties
+│       └── catalog/
+│           └── nessie.properties  # Catálogo Iceberg via Nessie
 └── README.md                   # Este arquivo
 ```
 
@@ -250,28 +235,48 @@ Orquestrador de workflows para agendamento e monitoramento de pipelines ETL.
 - **Função**: Coordenação e agendamento de DAGs
 
 ### PostgreSQL
-Banco de dados relacional para armazenar metadados e dados estruturados.
+Banco de dados relacional compartilhado pelo Airflow (metadados) e Nessie (store).
 
 - **Porta**: 5432
-- **Função**: Data Warehouse (Gold Layer)
+- **Bancos**: `airflow_db`, `nessie_db`
 
 ### Apache Spark
 Engine de processamento distribuído para transformações em escala.
 
-- **Master**: localhost:8081
-- **Função**: Processamento ETL paralelo
+- **Master UI**: http://localhost:8082
+- **Porta Spark**: 7077
+- **Função**: Processamento ETL paralelo com suporte a Iceberg
 
-### MinIO (S3 compatível)
-Armazenamento de objetos compatível com S3 para Data Lake.
+### Project Nessie
+Catálogo de dados com controle de versão (estilo Git) para tabelas Iceberg.
 
-- **Porta**: 9000
-- **Função**: Armazenamento de dados brutos (Bronze Layer)
+- **Porta**: 19120
+- **API**: `http://nessie:19120/api/v2`
+- **Função**: Versionamento e governança de tabelas Iceberg
+
+### Trino
+Query engine SQL distribuído para consultas sobre o Data Lake.
+
+- **Porta**: 8081
+- **Função**: Consultas SQL federadas sobre tabelas Iceberg/Nessie
+
+### HDFS (Hadoop)
+Sistema de arquivos distribuído para armazenamento do Data Lake.
+
+- **NameNode UI**: http://localhost:9870
+- **Endereço interno**: `hdfs://namenode:9000`
+- **Função**: Armazenamento físico dos dados (warehouse Iceberg)
 
 ### Jupyter Notebook
 Ambiente interativo para análise exploratória e desenvolvimento.
 
 - **Porta**: 8888
-- **Função**: Análise e prototipagem
+- **Função**: Análise e prototipagem com PySpark
+
+### Redis
+Broker de mensagens para o Celery Executor do Airflow.
+
+- **Função**: Fila de tarefas para workers do Airflow
 
 ## 🐛 Troubleshooting
 
@@ -279,17 +284,17 @@ Ambiente interativo para análise exploratória e desenvolvimento.
 
 ```bash
 # Ver logs
-docker-compose logs -f nome_servico
+docker compose logs -f nome_servico
 
 # Reiniciar
-docker-compose restart nome_servico
+docker compose restart nome_servico
 ```
 
 ### Erro de conexão ao banco de dados
 
 ```bash
 # Verificar conectividade
-docker-compose exec postgres pg_isready
+docker compose exec postgres pg_isready -U postgres
 ```
 
 ### Sem espaço em disco
@@ -297,6 +302,14 @@ docker-compose exec postgres pg_isready
 ```bash
 # Limpar images e volumes não utilizados
 docker system prune -a --volumes
+```
+
+### Erro ao conectar Spark ao Nessie
+
+Verifique se o Nessie está saudável antes de iniciar uma SparkSession:
+
+```bash
+curl http://localhost:19120/api/v2/config
 ```
 
 ---
