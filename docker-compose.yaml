@@ -204,7 +204,7 @@ services:
       - QUARKUS_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD}
       - QUARKUS_DATASOURCE_DB_KIND=postgresql
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:19120/api/v1/config"]
+      test: ["CMD", "curl", "-f", "http://localhost:19120/api/v2/config"]
       interval: 15s
       timeout: 5s
       retries: 5
